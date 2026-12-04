@@ -16,3 +16,6 @@
 .sonar/
 .scannerwork/
 .idea/sonarlint/
+
+# Claude Code
+CLAUDE.md
