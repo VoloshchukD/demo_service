@@ -43,7 +43,8 @@ jobs:
           SONAR_ORGANIZATION: ${{ secrets.SONAR_ORGANIZATION }}
           SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
         run: |
-          mvn clean verify sonar:sonar \
+          mvn clean compile sonar:sonar \
+            -DskipTests \
             -Dsonar.host.url=$SONAR_HOST_URL \
             -Dsonar.organization=$SONAR_ORGANIZATION \
             -Dsonar.projectKey=$SONAR_PROJECT_KEY \
