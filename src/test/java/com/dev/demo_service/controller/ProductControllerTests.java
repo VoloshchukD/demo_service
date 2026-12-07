@@ -1,6 +1,8 @@
 package com.dev.demo_service.controller;
 
 import com.dev.demo_service.entity.Product;
+import com.dev.demo_service.security.CustomAuthenticationFailureHandler;
+import com.dev.demo_service.security.CustomAuthenticationSuccessHandler;
 import com.dev.demo_service.security.SecurityConfig;
 import com.dev.demo_service.service.ProductService;
 import org.junit.jupiter.api.Test;
@@ -8,9 +10,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.Clock;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -42,6 +47,18 @@ class ProductControllerTests {
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    private UserDetailsService userDetailsService;
+
+    @MockitoBean
+    private CustomAuthenticationFailureHandler failureHandler;
+
+    @MockitoBean
+    private CustomAuthenticationSuccessHandler successHandler;
+
+    @MockitoBean
+    private Clock clock;
 
     @Test
     void listsProductsForAuthenticatedUser() throws Exception {
@@ -149,6 +166,108 @@ class ProductControllerTests {
                                 {"name":"Keyboard","description":"Mechanical keyboard","price":89.99,"quantity":5}
                                 """))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejectsProductCreationWithBlankName() throws Exception {
+        mockMvc.perform(post("/api/products")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name":"","description":"Valid description","price":89.99,"quantity":5}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.fieldErrors.name").exists());
+    }
+
+    @Test
+    void rejectsProductCreationWithNullPrice() throws Exception {
+        mockMvc.perform(post("/api/products")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name":"Keyboard","description":"Mechanical keyboard","price":null,"quantity":5}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.fieldErrors.price").exists());
+    }
+
+    @Test
+    void rejectsProductCreationWithNegativePrice() throws Exception {
+        mockMvc.perform(post("/api/products")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name":"Keyboard","description":"Mechanical keyboard","price":-10.00,"quantity":5}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.fieldErrors.price").exists());
+    }
+
+    @Test
+    void rejectsProductCreationWithNegativeQuantity() throws Exception {
+        mockMvc.perform(post("/api/products")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name":"Keyboard","description":"Mechanical keyboard","price":89.99,"quantity":-1}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.fieldErrors.quantity").exists());
+    }
+
+    @Test
+    void rejectsProductCreationWithTooLongName() throws Exception {
+        String longName = "a".repeat(101);
+        mockMvc.perform(post("/api/products")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(APPLICATION_JSON)
+                        .content(String.format("""
+                                {"name":"%s","description":"Valid description","price":89.99,"quantity":5}
+                                """, longName)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.fieldErrors.name").exists());
+    }
+
+    @Test
+    void rejectsProductUpdateWithBlankDescription() throws Exception {
+        mockMvc.perform(put("/api/products/7")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name":"Keyboard","description":"","price":89.99,"quantity":5}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.fieldErrors.description").exists());
+    }
+
+    @Test
+    void rejectsProductUpdateWithMultipleValidationErrors() throws Exception {
+        mockMvc.perform(put("/api/products/7")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name":"","description":"","price":-1.00,"quantity":-5}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.fieldErrors.name").exists())
+                .andExpect(jsonPath("$.fieldErrors.description").exists())
+                .andExpect(jsonPath("$.fieldErrors.price").exists())
+                .andExpect(jsonPath("$.fieldErrors.quantity").exists());
     }
 
 }
